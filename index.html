@@ -1,0 +1,642 @@
+import React, { useMemo, useState } from "react";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  ResponsiveContainer,
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  PieChart,
+  Pie,
+  Cell,
+} from "recharts";
+import {
+  AlertTriangle,
+  CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  DollarSign,
+  SlidersHorizontal,
+  Target,
+  TrendingUp,
+  Users,
+} from "lucide-react";
+
+const formatBRL = (n) =>
+  new Intl.NumberFormat("pt-BR", {
+    style: "currency",
+    currency: "BRL",
+    maximumFractionDigits: 0,
+  }).format(Number.isFinite(n) ? n : 0);
+
+const formatInt = (n) => new Intl.NumberFormat("pt-BR").format(Math.round(Number.isFinite(n) ? n : 0));
+const formatPct = (n) => `${(n * 100).toFixed(1)}%`;
+const clamp = (value, min, max) => Math.min(Math.max(value, min), max);
+
+const baseSegments = [
+  { id: "families", name: "Famílias", tam: 500000, samPct: 0.12, somPct: 0.02 },
+  { id: "schools", name: "Escolas privadas", tam: 42500, samPct: 0.18, somPct: 0.03 },
+  { id: "specialists", name: "Especialistas", tam: 30000, samPct: 0.15, somPct: 0.03 },
+];
+
+const baseModels = [
+  {
+    id: "digital",
+    name: "Livro digital avulso",
+    segmentId: "families",
+    price: 39,
+    variableCost: 15,
+    mixPct: 30,
+    unitsPerCustomer: 1,
+  },
+  {
+    id: "subscription",
+    name: "Assinatura família",
+    segmentId: "families",
+    price: 49,
+    variableCost: 15,
+    mixPct: 25,
+    unitsPerCustomer: 1,
+  },
+  {
+    id: "physical",
+    name: "Livro físico premium",
+    segmentId: "families",
+    price: 99,
+    variableCost: 25,
+    mixPct: 15,
+    unitsPerCustomer: 1,
+  },
+  {
+    id: "school-kit",
+    name: "Kit escolar B2B",
+    segmentId: "schools",
+    price: 60,
+    variableCost: 25,
+    mixPct: 20,
+    unitsPerCustomer: 25,
+  },
+  {
+    id: "educator",
+    name: "Educator Pro",
+    segmentId: "specialists",
+    price: 119,
+    variableCost: 30,
+    mixPct: 10,
+    unitsPerCustomer: 2,
+  },
+];
+
+const presets = {
+  conservador: {
+    fixedCosts: 6000,
+    segments: [
+      { id: "families", tam: 300000, samPct: 0.08, somPct: 0.01 },
+      { id: "schools", tam: 42500, samPct: 0.12, somPct: 0.015 },
+      { id: "specialists", tam: 20000, samPct: 0.1, somPct: 0.02 },
+    ],
+    models: [
+      { id: "digital", mixPct: 35, price: 39 },
+      { id: "subscription", mixPct: 20, price: 49 },
+      { id: "physical", mixPct: 10, price: 99 },
+      { id: "school-kit", mixPct: 20, price: 55 },
+      { id: "educator", mixPct: 15, price: 99 },
+    ],
+  },
+  base: {
+    fixedCosts: 4000,
+    segments: [
+      { id: "families", tam: 500000, samPct: 0.12, somPct: 0.02 },
+      { id: "schools", tam: 42500, samPct: 0.18, somPct: 0.03 },
+      { id: "specialists", tam: 30000, samPct: 0.15, somPct: 0.03 },
+    ],
+    models: [
+      { id: "digital", mixPct: 30, price: 39 },
+      { id: "subscription", mixPct: 25, price: 49 },
+      { id: "physical", mixPct: 15, price: 99 },
+      { id: "school-kit", mixPct: 20, price: 60 },
+      { id: "educator", mixPct: 10, price: 119 },
+    ],
+  },
+  agressivo: {
+    fixedCosts: 5000,
+    segments: [
+      { id: "families", tam: 900000, samPct: 0.18, somPct: 0.04 },
+      { id: "schools", tam: 42500, samPct: 0.25, somPct: 0.05 },
+      { id: "specialists", tam: 45000, samPct: 0.2, somPct: 0.05 },
+    ],
+    models: [
+      { id: "digital", mixPct: 20, price: 49 },
+      { id: "subscription", mixPct: 25, price: 59 },
+      { id: "physical", mixPct: 15, price: 109 },
+      { id: "school-kit", mixPct: 25, price: 70 },
+      { id: "educator", mixPct: 15, price: 129 },
+    ],
+  },
+};
+
+const colors = ["#0f766e", "#2563eb", "#7c3aed", "#ea580c", "#059669", "#dc2626"];
+
+function NumberField({ value, onChange, step = 1, min = 0, max }) {
+  return (
+    <Input
+      type="number"
+      min={min}
+      max={max}
+      step={step}
+      value={value}
+      onChange={(e) => onChange(Number(e.target.value))}
+      className="h-10"
+    />
+  );
+}
+
+function SliderField({ value, onChange, min = 0, max = 100, step = 1 }) {
+  return (
+    <input
+      type="range"
+      min={min}
+      max={max}
+      step={step}
+      value={value}
+      onChange={(e) => onChange(Number(e.target.value))}
+      className="h-2 w-full cursor-pointer appearance-none rounded-full bg-slate-200 accent-slate-900"
+    />
+  );
+}
+
+function StatCard({ title, value, description, icon, tone = "default" }) {
+  const toneMap = {
+    default: "border-slate-200 bg-white text-slate-900",
+    good: "border-emerald-200 bg-emerald-50 text-emerald-900",
+    warn: "border-orange-200 bg-orange-50 text-orange-900",
+    bad: "border-red-200 bg-red-50 text-red-900",
+  };
+
+  return (
+    <Card className={`rounded-2xl shadow-sm ${toneMap[tone]}`}>
+      <CardContent className="p-5">
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <div className="text-sm text-slate-500">{title}</div>
+            <div className="mt-1 text-2xl font-bold">{value}</div>
+            <div className="mt-2 text-sm text-slate-600">{description}</div>
+          </div>
+          <div className="rounded-2xl bg-white/70 p-2">{icon}</div>
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
+function FieldBlock({ label, helper, children }) {
+  return (
+    <div className="space-y-2">
+      <div>
+        <Label className="text-sm font-medium text-slate-700">{label}</Label>
+        {helper ? <div className="mt-1 text-xs text-slate-500">{helper}</div> : null}
+      </div>
+      {children}
+    </div>
+  );
+}
+
+export default function FabulaiBreakevenSimulator() {
+  const [fixedCosts, setFixedCosts] = useState(4000);
+  const [segments, setSegments] = useState(baseSegments);
+  const [models, setModels] = useState(baseModels);
+  const [showAdvanced, setShowAdvanced] = useState(false);
+
+  const applyPreset = (presetKey) => {
+    const preset = presets[presetKey];
+    setFixedCosts(preset.fixedCosts);
+    setSegments((prev) =>
+      prev.map((seg) => {
+        const override = preset.segments.find((p) => p.id === seg.id);
+        return override ? { ...seg, ...override } : seg;
+      })
+    );
+    setModels((prev) =>
+      prev.map((model) => {
+        const override = preset.models.find((p) => p.id === model.id);
+        return override ? { ...model, ...override } : model;
+      })
+    );
+  };
+
+  const setSegmentValue = (id, key, value) => {
+    setSegments((prev) =>
+      prev.map((s) =>
+        s.id === id
+          ? {
+              ...s,
+              [key]: key === "samPct" || key === "somPct" ? clamp(value, 0, 1) : Math.max(0, value),
+            }
+          : s
+      )
+    );
+  };
+
+  const setModelValue = (id, key, value) => {
+    setModels((prev) =>
+      prev.map((m) =>
+        m.id === id
+          ? {
+              ...m,
+              [key]: key === "segmentId" ? value : Math.max(0, value),
+            }
+          : m
+      )
+    );
+  };
+
+  const normalizedModels = useMemo(() => {
+    const totalMix = models.reduce((acc, m) => acc + (Number(m.mixPct) || 0), 0) || 1;
+    return models.map((m) => ({ ...m, normalizedMix: (Number(m.mixPct) || 0) / totalMix }));
+  }, [models]);
+
+  const segmentMap = useMemo(() => {
+    const map = {};
+    segments.forEach((s) => {
+      const sam = s.tam * s.samPct;
+      const som = sam * s.somPct;
+      map[s.id] = { ...s, sam, som };
+    });
+    return map;
+  }, [segments]);
+
+  const metrics = useMemo(() => {
+    const weightedContributionPerUnit = normalizedModels.reduce(
+      (acc, m) => acc + m.normalizedMix * (m.price - m.variableCost),
+      0
+    );
+
+    const breakevenUnits = weightedContributionPerUnit > 0 ? fixedCosts / weightedContributionPerUnit : 0;
+    const breakevenRevenue = normalizedModels.reduce(
+      (acc, m) => acc + breakevenUnits * m.normalizedMix * m.price,
+      0
+    );
+
+    const byModel = normalizedModels.map((m) => {
+      const unitsAtBreakeven = breakevenUnits * m.normalizedMix;
+      const customersNeeded = m.unitsPerCustomer > 0 ? unitsAtBreakeven / m.unitsPerCustomer : 0;
+      const segment = segmentMap[m.segmentId];
+      const som = segment?.som || 0;
+      const penetrationOfSom = som > 0 ? customersNeeded / som : 0;
+      const contributionMargin = m.price - m.variableCost;
+      const contributionAtBreakeven = unitsAtBreakeven * contributionMargin;
+      const efficiencyScore = contributionMargin * Math.max(1, m.unitsPerCustomer);
+
+      return {
+        ...m,
+        segmentName: segment?.name || "",
+        contributionMargin,
+        unitsAtBreakeven,
+        customersNeeded,
+        penetrationOfSom,
+        contributionAtBreakeven,
+        efficiencyScore,
+      };
+    });
+
+    const maxStressModel = [...byModel].sort((a, b) => b.penetrationOfSom - a.penetrationOfSom)[0];
+    const lowMarginModel = [...byModel].sort((a, b) => a.contributionMargin - b.contributionMargin)[0];
+    const bestEngine = [...byModel].sort((a, b) => b.efficiencyScore - a.efficiencyScore)[0];
+    const totalSomCustomersNeeded = byModel.reduce((acc, m) => acc + m.customersNeeded, 0);
+    const maxPenetration = Math.max(...byModel.map((m) => m.penetrationOfSom), 0);
+    const viable = maxPenetration <= 1;
+
+    const recommendations = [];
+
+    if (maxPenetration > 1) {
+      recommendations.push(`O gargalo principal está em ${maxStressModel?.name}. O mix atual exige mais SOM do que o segmento suporta.`);
+    } else if (maxPenetration > 0.35) {
+      recommendations.push(`A maior tensão está em ${maxStressModel?.name}. O cenário ainda cabe no SOM, mas já está apertado.`);
+    } else {
+      recommendations.push("O cenário parece saudável. O break-even cabe no SOM definido em todos os segmentos.");
+    }
+
+    if (lowMarginModel) {
+      recommendations.push(`A alavanca mais óbvia de monetização é ${lowMarginModel.name}, que hoje tem a menor margem de contribuição.`);
+    }
+
+    if (bestEngine) {
+      recommendations.push(`O melhor motor de escala do mix é ${bestEngine.name}, porque combina boa margem com maior volume por cliente.`);
+    }
+
+    return {
+      weightedContributionPerUnit,
+      breakevenUnits,
+      breakevenRevenue,
+      byModel,
+      totalSomCustomersNeeded,
+      maxStressModel,
+      lowMarginModel,
+      bestEngine,
+      maxPenetration,
+      viable,
+      recommendations,
+    };
+  }, [fixedCosts, normalizedModels, segmentMap]);
+
+  const mixChartData = normalizedModels.map((m) => ({
+    name: m.name,
+    value: Number((m.normalizedMix * 100).toFixed(1)),
+  }));
+
+  const somStressData = metrics.byModel.map((m) => ({
+    name: m.name,
+    value: Number((m.penetrationOfSom * 100).toFixed(1)),
+  }));
+
+  const segmentCards = segments.map((s) => {
+    const sam = s.tam * s.samPct;
+    const som = sam * s.somPct;
+    return { ...s, sam, som };
+  });
+
+  return (
+    <div className="min-h-screen bg-slate-50 p-4 md:p-6">
+      <div className="mx-auto max-w-7xl space-y-6">
+        <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
+          <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+            <div className="max-w-3xl">
+              <h1 className="text-3xl font-bold tracking-tight text-slate-900">Simulador de break-even</h1>
+              <p className="mt-2 text-sm leading-6 text-slate-600">
+                Reorganizei o simulador para ficar mais guiado. Primeiro ajuste mercado, depois mix e monetização, e por fim leia os gargalos.
+                O foco agora está em responder três perguntas com rapidez: quanto você precisa vender, onde está o estrangulamento e qual alavanca mover primeiro.
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <Button variant="outline" onClick={() => applyPreset("conservador")}>Conservador</Button>
+              <Button variant="outline" onClick={() => applyPreset("base")}>Base</Button>
+              <Button variant="outline" onClick={() => applyPreset("agressivo")}>Agressivo</Button>
+            </div>
+          </div>
+        </div>
+
+        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+          <StatCard
+            title="Break-even em receita"
+            value={formatBRL(metrics.breakevenRevenue)}
+            description="Faturamento mensal necessário para zerar o resultado operacional."
+            icon={<DollarSign className="h-5 w-5" />}
+          />
+          <StatCard
+            title="Break-even em unidades"
+            value={formatInt(metrics.breakevenUnits)}
+            description="Volume mensal total que o mix precisa gerar."
+            icon={<TrendingUp className="h-5 w-5" />}
+          />
+          <StatCard
+            title="Clientes necessários"
+            value={formatInt(metrics.totalSomCustomersNeeded)}
+            description="Soma estimada de clientes ativos exigidos no mix atual."
+            icon={<Users className="h-5 w-5" />}
+          />
+          <StatCard
+            title="Status do cenário"
+            value={metrics.viable ? "Viável" : "Esticado"}
+            description={
+              metrics.viable
+                ? `Maior penetração exigida: ${formatPct(metrics.maxPenetration)} do SOM.`
+                : `O ponto crítico exige ${formatPct(metrics.maxPenetration)} do SOM.`
+            }
+            icon={metrics.viable ? <CheckCircle2 className="h-5 w-5" /> : <AlertTriangle className="h-5 w-5" />}
+            tone={metrics.viable ? "good" : "bad"}
+          />
+        </div>
+
+        <Card className="rounded-3xl border-slate-200 shadow-sm">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-xl"><Target className="h-5 w-5" />O que eu mudaria primeiro</CardTitle>
+            <CardDescription>Diagnóstico rápido, sem obrigar você a interpretar a planilha mentalmente.</CardDescription>
+          </CardHeader>
+          <CardContent className="grid gap-3 md:grid-cols-3">
+            {metrics.recommendations.map((item, idx) => (
+              <div key={idx} className="rounded-2xl border border-slate-200 bg-slate-50 p-4 text-sm leading-6 text-slate-700">
+                {item}
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+
+        <div className="grid gap-6 xl:grid-cols-[0.95fr,1.05fr]">
+          <Card className="rounded-3xl border-slate-200 shadow-sm">
+            <CardHeader>
+              <div className="flex items-center justify-between gap-4">
+                <div>
+                  <CardTitle className="text-xl">1. Mercado</CardTitle>
+                  <CardDescription>
+                    Ajuste TAM, SAM e SOM sem precisar decifrar tabelas longas.
+                  </CardDescription>
+                </div>
+                <Button variant="outline" onClick={() => setShowAdvanced((v) => !v)}>
+                  {showAdvanced ? <ChevronUp className="mr-2 h-4 w-4" /> : <ChevronDown className="mr-2 h-4 w-4" />}
+                  {showAdvanced ? "Menos campos" : "Mais campos"}
+                </Button>
+              </div>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              {segmentCards.map((s) => (
+                <div key={s.id} className="rounded-2xl border border-slate-200 p-4">
+                  <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+                    <div>
+                      <div className="text-base font-semibold text-slate-900">{s.name}</div>
+                      <div className="mt-1 text-sm text-slate-500">
+                        SAM: {formatInt(s.sam)} • SOM: {formatInt(s.som)}
+                      </div>
+                    </div>
+                    <div className="grid w-full gap-4 md:grid-cols-2 lg:w-[70%]">
+                      {showAdvanced ? (
+                        <FieldBlock label="TAM" helper="Mercado total potencial">
+                          <NumberField value={s.tam} onChange={(v) => setSegmentValue(s.id, "tam", v)} step={1000} />
+                        </FieldBlock>
+                      ) : null}
+
+                      <FieldBlock label={`SAM: ${formatPct(s.samPct)}`} helper="Quanto do TAM você realmente consegue servir">
+                        <SliderField value={s.samPct * 100} onChange={(v) => setSegmentValue(s.id, "samPct", v / 100)} />
+                      </FieldBlock>
+
+                      <FieldBlock label={`SOM: ${formatPct(s.somPct)}`} helper="Quanto do SAM você acredita capturar">
+                        <SliderField value={s.somPct * 100} onChange={(v) => setSegmentValue(s.id, "somPct", v / 100)} />
+                      </FieldBlock>
+                    </div>
+                  </div>
+                </div>
+              ))}
+
+              <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-4 text-sm text-slate-600">
+                Dica de uso: primeiro mexa no SOM. Se o modelo seguir inviável, aí sim revise preço, mix ou custo variável.
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card className="rounded-3xl border-slate-200 shadow-sm">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2 text-xl"><SlidersHorizontal className="h-5 w-5" />2. Mix e monetização</CardTitle>
+              <CardDescription>
+                Cada card resume um business model. O peso do mix usa slider, o que deixa mais claro o impacto relativo.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              {normalizedModels.map((m, idx) => (
+                <div key={m.id} className="rounded-2xl border border-slate-200 p-4">
+                  <div className="mb-4 flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
+                    <div>
+                      <div className="text-base font-semibold text-slate-900">{m.name}</div>
+                      <div className="text-sm text-slate-500">
+                        Margem unitária: {formatBRL(m.price - m.variableCost)} • Mix normalizado: {formatPct(m.normalizedMix)}
+                      </div>
+                    </div>
+                    <div className="h-3 w-24 rounded-full" style={{ backgroundColor: colors[idx % colors.length] }} />
+                  </div>
+
+                  <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+                    <FieldBlock label="Segmento">
+                      <select
+                        value={m.segmentId}
+                        onChange={(e) => setModelValue(m.id, "segmentId", e.target.value)}
+                        className="h-10 rounded-md border border-slate-200 bg-white px-3 text-sm"
+                      >
+                        {segments.map((s) => (
+                          <option key={s.id} value={s.id}>{s.name}</option>
+                        ))}
+                      </select>
+                    </FieldBlock>
+
+                    <FieldBlock label="Preço">
+                      <NumberField value={m.price} onChange={(v) => setModelValue(m.id, "price", v)} />
+                    </FieldBlock>
+
+                    <FieldBlock label="Custo variável">
+                      <NumberField value={m.variableCost} onChange={(v) => setModelValue(m.id, "variableCost", v)} />
+                    </FieldBlock>
+
+                    <FieldBlock label="Unidades por cliente/mês" helper="Para kit escolar, use alunos por projeto ou turma">
+                      <NumberField value={m.unitsPerCustomer} onChange={(v) => setModelValue(m.id, "unitsPerCustomer", v)} />
+                    </FieldBlock>
+                  </div>
+
+                  <div className="mt-4 space-y-2">
+                    <div className="flex items-center justify-between text-sm text-slate-600">
+                      <span>Peso do mix</span>
+                      <span>{m.mixPct}%</span>
+                    </div>
+                    <SliderField value={m.mixPct} onChange={(v) => setModelValue(m.id, "mixPct", v)} max={100} />
+                  </div>
+                </div>
+              ))}
+            </CardContent>
+          </Card>
+        </div>
+
+        <div className="grid gap-6 xl:grid-cols-[0.95fr,1.05fr]">
+          <Card className="rounded-3xl border-slate-200 shadow-sm">
+            <CardHeader>
+              <CardTitle className="text-xl">3. Tensão do SOM por modelo</CardTitle>
+              <CardDescription>
+                Este gráfico responde onde o plano está pedindo mercado demais.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="h-[360px]">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={somStressData} layout="vertical" margin={{ left: 16, right: 16 }}>
+                  <CartesianGrid strokeDasharray="3 3" />
+                  <XAxis type="number" tickFormatter={(v) => `${v}%`} />
+                  <YAxis type="category" dataKey="name" width={140} />
+                  <Tooltip formatter={(value) => `${value}% do SOM`} />
+                  <Bar dataKey="value" radius={[0, 10, 10, 0]}>
+                    {somStressData.map((item, idx) => (
+                      <Cell key={item.name} fill={item.value > 100 ? "#dc2626" : item.value > 35 ? "#ea580c" : colors[idx % colors.length]} />
+                    ))}
+                  </Bar>
+                </BarChart>
+              </ResponsiveContainer>
+            </CardContent>
+          </Card>
+
+          <Card className="rounded-3xl border-slate-200 shadow-sm">
+            <CardHeader>
+              <CardTitle className="text-xl">Mix atual</CardTitle>
+              <CardDescription>
+                Você pode distribuir o volume entre os modelos, mas o sistema sempre normaliza o mix.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="h-[360px]">
+              <ResponsiveContainer width="100%" height="100%">
+                <PieChart>
+                  <Pie data={mixChartData} dataKey="value" nameKey="name" innerRadius={70} outerRadius={112} paddingAngle={3}>
+                    {mixChartData.map((entry, idx) => (
+                      <Cell key={entry.name} fill={colors[idx % colors.length]} />
+                    ))}
+                  </Pie>
+                  <Tooltip formatter={(value) => `${value}%`} />
+                </PieChart>
+              </ResponsiveContainer>
+            </CardContent>
+          </Card>
+        </div>
+
+        <Card className="rounded-3xl border-slate-200 shadow-sm">
+          <CardHeader>
+            <CardTitle className="text-xl">4. Resultado por modelo</CardTitle>
+            <CardDescription>
+              Em vez de tabela extensa, cada linha já mostra a leitura essencial.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            {metrics.byModel.map((m, idx) => {
+              const segmentSom = segmentMap[m.segmentId]?.som || 0;
+              const status = m.penetrationOfSom > 1 ? "Esticado" : m.penetrationOfSom > 0.35 ? "Atenção" : "Saudável";
+              const statusClass = m.penetrationOfSom > 1
+                ? "border-red-200 bg-red-50 text-red-700"
+                : m.penetrationOfSom > 0.35
+                ? "border-orange-200 bg-orange-50 text-orange-700"
+                : "border-emerald-200 bg-emerald-50 text-emerald-700";
+
+              return (
+                <div key={m.id} className="rounded-2xl border border-slate-200 p-4">
+                  <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+                    <div className="space-y-1">
+                      <div className="flex items-center gap-2">
+                        <div className="h-3 w-3 rounded-full" style={{ backgroundColor: colors[idx % colors.length] }} />
+                        <div className="font-semibold text-slate-900">{m.name}</div>
+                        <span className={`rounded-full border px-2 py-0.5 text-xs font-medium ${statusClass}`}>{status}</span>
+                      </div>
+                      <div className="text-sm text-slate-600">Segmento: {m.segmentName}</div>
+                    </div>
+
+                    <div className="grid gap-4 md:grid-cols-4 lg:w-[72%]">
+                      <div className="rounded-2xl bg-slate-50 p-3">
+                        <div className="text-xs text-slate-500">Unidades no break-even</div>
+                        <div className="mt-1 text-lg font-semibold text-slate-900">{formatInt(m.unitsAtBreakeven)}</div>
+                      </div>
+                      <div className="rounded-2xl bg-slate-50 p-3">
+                        <div className="text-xs text-slate-500">Clientes necessários</div>
+                        <div className="mt-1 text-lg font-semibold text-slate-900">{formatInt(m.customersNeeded)}</div>
+                      </div>
+                      <div className="rounded-2xl bg-slate-50 p-3">
+                        <div className="text-xs text-slate-500">SOM disponível</div>
+                        <div className="mt-1 text-lg font-semibold text-slate-900">{formatInt(segmentSom)}</div>
+                      </div>
+                      <div className="rounded-2xl bg-slate-50 p-3">
+                        <div className="text-xs text-slate-500">Penetração do SOM</div>
+                        <div className="mt-1 text-lg font-semibold text-slate-900">{formatPct(m.penetrationOfSom)}</div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </CardContent>
+        </Card>
+      </div>
+    </div>
+  );
+}
